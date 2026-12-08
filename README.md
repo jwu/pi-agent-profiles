@@ -12,6 +12,7 @@ name: reviewer
 description: "Reviews changes for correctness and test coverage."
 models: anthropic/claude-sonnet-4-6, magpie/claude/*, deep-*
 thinking: high
+thinkingLevels: medium, high, xhigh
 tools: read, grep, find, ls, subagent
 skills: review-*, tdd
 allowedAgents: scout, test-writer
@@ -34,7 +35,8 @@ Start the file with a `---` block containing one `key: value` entry per line. Th
 | `name` | Required | Non-empty string used to look up the profile. It can differ from the filename. |
 | `description` | Omitted | Optional single-line summary for callers that display profile information. The Markdown body supplies the prompt. |
 | `models` | Any model allowed | Comma-separated model IDs, provider-qualified IDs, or `*` patterns. See [Model selection](#model-selection). |
-| `thinking` | `off` | One of `off`, `minimal`, `low`, `medium`, `high`, or `xhigh`. The launcher requests this reasoning level for the session. Pi may clamp it to the selected model's capabilities. |
+| `thinking` | First `thinkingLevels` entry, else `off` | One of `off`, `minimal`, `low`, `medium`, `high`, or `xhigh`. The default reasoning level for the session. See [Thinking selection](#thinking-selection). |
+| `thinkingLevels` | Any level allowed | Comma-separated levels a caller may request. See [Thinking selection](#thinking-selection). |
 | `tools` | Entry point's existing tool selection | Comma-separated tool names and `*` patterns, or a list of `+name` and `-name` entries. See [Tool selection](#tool-selection). |
 | `skills` | No skills in the profile prompt | Comma-separated skill names or `*` patterns such as `review-*`. Matches the skill's declared `name` against the entry point's discovered skills. |
 | `allowedAgents` | No additional name restriction | Comma-separated exact profile names for delegation, such as `scout, test-writer`. See [Delegation](#delegation). |
@@ -48,6 +50,13 @@ Start the file with a `---` block containing one `key: value` entry per line. Th
 - `subagent` and `hc_subagent` accept an optional `model` argument. A selection outside a configured list fails before launch. Leave it out to use the first `models` entry. If that entry is a pattern, the launcher takes the first matching model in Pi's available catalog. A pattern with no available match produces an error even if later entries could match.
 - `pi --agent` applies the first entry to the current session. If model selection or activation fails, it warns and keeps the current model.
 - An omitted or empty `models` list allows any caller selection. With no explicit selection, Pi keeps its normal model selection. Rename old `model:` fields to `models:`. A profile that still contains `model:` is rejected with a migration message.
+
+### Thinking selection
+
+- The default level is `thinking` when set, otherwise the first `thinkingLevels` entry, otherwise `off`. When both are set, `thinking` must appear in `thinkingLevels`.
+- `subagent` and `hc_subagent` accept an optional `thinking` argument that replaces the default. A level outside a configured `thinkingLevels` list fails before launch. An omitted or empty list allows any level.
+- `pi --agent` applies the default level to the current session.
+- Launchers call `selectAgentThinking(profile, requested)` to apply these rules. Pi may clamp the result to the selected model's capabilities.
 
 ### Tool selection
 

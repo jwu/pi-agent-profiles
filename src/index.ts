@@ -6,6 +6,7 @@ export {
   loadAgentFromPath,
   parseAgentProfile,
   selectAgentModel,
+  selectAgentThinking,
   selectAgentTools,
   type AgentDefinitions,
   type AgentDefinitionWarning,

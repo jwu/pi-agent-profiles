@@ -1,6 +1,6 @@
 {
   "name": "@johnnywu/pi-agent-profiles",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Shared Markdown agent profiles and system prompt composition for Pi",
   "repository": {
     "type": "git",
@@ -10,11 +10,18 @@
   "bugs": "https://github.com/jwu/pi-agent-profiles/issues",
   "type": "module",
   "license": "MIT",
-  "engines": { "node": ">=22.19.0" },
-  "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }
+  "engines": {
+    "node": ">=22.19.0"
   },
-  "files": ["dist"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "format": "prettier --write src tests",

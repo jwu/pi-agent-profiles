@@ -14,6 +14,7 @@ import {
   parseAgentProfile,
   parseDelegationScope,
   selectAgentModel,
+  selectAgentThinking,
   selectAgentTools,
   selectAgentSkills,
 } from '../src/index.js';
@@ -121,6 +122,45 @@ test('accepts any requested model with an omitted or empty list', () => {
     expect(selectAgentModel(unrestricted)).toBeUndefined();
     expect(selectAgentModel(unrestricted, 'other/model')).toBe('other/model');
   }
+});
+
+test('defaults thinking to the explicit field, then the first listed level, then off', () => {
+  const parse = (fields: string) =>
+    parseAgentProfile(markdown(`name: reviewer\n${fields}`), 'review.md');
+  expect(parse('thinkingLevels: low, high\nthinking: high')).toMatchObject({
+    thinking: 'high',
+    thinkingLevels: ['low', 'high'],
+  });
+  expect(parse('thinkingLevels: medium, xhigh')).toMatchObject({
+    thinking: 'medium',
+    thinkingLevels: ['medium', 'xhigh'],
+  });
+  const unrestricted = parse('thinkingLevels: ');
+  expect(unrestricted.thinking).toBe('off');
+  expect(unrestricted.thinkingLevels).toBeUndefined();
+  expect(() => parse('thinkingLevels: low, huge')).toThrow('invalid thinkingLevels: huge');
+  expect(() => parse('thinkingLevels: low, medium\nthinking: high')).toThrow(
+    'high is not listed in thinkingLevels',
+  );
+});
+
+test('selects a requested thinking level within the allowed list', () => {
+  const profile = parseAgentProfile(
+    markdown('name: reviewer\nthinking: medium\nthinkingLevels: low, medium, high'),
+    'review.md',
+  );
+  expect(selectAgentThinking(profile)).toBe('medium');
+  expect(selectAgentThinking(profile, ' ')).toBe('medium');
+  expect(selectAgentThinking(profile, 'high')).toBe('high');
+  expect(() => selectAgentThinking(profile, 'xhigh')).toThrow(
+    'Thinking level "xhigh" is not allowed for agent "reviewer". Allowed levels: low, medium, high.',
+  );
+  expect(() => selectAgentThinking(profile, 'huge')).toThrow('Invalid thinking level "huge"');
+
+  const unrestricted = parseAgentProfile(markdown('name: reviewer\nthinking: low'), 'review.md');
+  expect(selectAgentThinking(unrestricted, 'xhigh')).toBe('xhigh');
+  expect(selectAgentThinking(undefined)).toBeUndefined();
+  expect(selectAgentThinking(undefined, 'high')).toBe('high');
 });
 
 test('rejects the old model field even when models is also configured', () => {

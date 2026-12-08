@@ -9,6 +9,7 @@ const fieldNames = [
   'description',
   'models',
   'thinking',
+  'thinkingLevels',
   'tools',
   'skills',
   'allowedAgents',
@@ -25,7 +26,10 @@ export interface AgentProfile {
   name: string;
   description?: string;
   models?: string[];
+  /** Default reasoning level: `thinking`, else the first `thinkingLevels` entry, else `off`. */
   thinking: ThinkingLevel;
+  /** Levels a caller may request. Omitted means any level. */
+  thinkingLevels?: ThinkingLevel[];
   tools: string[];
   skills?: string[];
   allowedAgents?: string[];
@@ -133,7 +137,16 @@ export function parseAgentProfile(
 
   const name = fields.get('name');
   if (!name) throw new Error('missing required field: name');
-  const thinking = choice('thinking', fields.get('thinking'), thinkingLevels);
+  const levels = csv(fields.get('thinkingLevels')).map((level) =>
+    choice('thinkingLevels', level, thinkingLevels),
+  );
+  const thinkingField = fields.get('thinking');
+  const thinking = thinkingField
+    ? choice('thinking', thinkingField, thinkingLevels)
+    : (levels[0] ?? 'off');
+  if (levels.length && !levels.includes(thinking)) {
+    throw new Error(`invalid thinking: ${thinking} is not listed in thinkingLevels`);
+  }
   const systemPromptMode = choice('systemPrompt', fields.get('systemPrompt'), promptModes);
   const maxDepth = Number(fields.get('maxDepth') ?? 10);
   if (!Number.isSafeInteger(maxDepth) || maxDepth < 0) {
@@ -154,6 +167,7 @@ export function parseAgentProfile(
     description: fields.get('description') || undefined,
     models: models.length ? models : undefined,
     thinking,
+    thinkingLevels: levels.length ? levels : undefined,
     tools,
     skills: skills.length ? skills : undefined,
     allowedAgents: allowedAgents.length ? allowedAgents : undefined,
@@ -209,6 +223,32 @@ export function selectAgentModel(
   throw new Error(
     `No available models match default pattern "${first}" for agent "${profile.name}".`,
   );
+}
+
+/**
+ * Choose the reasoning level for a launch. A requested level replaces the profile default and must
+ * appear in `thinkingLevels` when the profile lists them. Without a request, the profile default
+ * applies. Without a profile, the requested level, if any, is returned after validation.
+ */
+export function selectAgentThinking(
+  profile: Pick<AgentProfile, 'name' | 'thinking' | 'thinkingLevels'> | undefined,
+  requestedThinking?: string,
+): ThinkingLevel | undefined {
+  const requested = requestedThinking?.trim() || undefined;
+  if (!requested) return profile?.thinking;
+  const level = thinkingLevels.find((item) => item === requested);
+  if (!level) {
+    throw new Error(
+      `Invalid thinking level "${requested}". Supported levels: ${thinkingLevels.join(', ')}.`,
+    );
+  }
+  const allowed = profile?.thinkingLevels;
+  if (allowed?.length && !allowed.includes(level)) {
+    throw new Error(
+      `Thinking level "${level}" is not allowed for agent "${profile!.name}". Allowed levels: ${allowed.join(', ')}.`,
+    );
+  }
+  return level;
 }
 
 function isToolModifier(entry: string): boolean {
