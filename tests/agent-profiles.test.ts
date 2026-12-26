@@ -13,6 +13,8 @@ import {
   narrowAllowedAgents,
   parseAgentProfile,
   parseDelegationScope,
+  resolveInlineAgent,
+  type InlineAgentProfile,
   selectAgentModel,
   selectAgentThinking,
   selectAgentTools,
@@ -22,6 +24,71 @@ import {
 function markdown(fields: string, body = 'Review the changes.\n') {
   return `---\n${fields}\n---\n${body}`;
 }
+
+test('inline profiles share Markdown defaults and keep prompt text verbatim', () => {
+  const prompt = '---\nname: ignored\n---\nReview.\n';
+  expect(resolveInlineAgent({ prompt })).toEqual({
+    ...parseAgentProfile(markdown('name: inline', prompt), ''),
+    source: 'inline',
+  });
+  expect(resolveInlineAgent({ prompt }, 'review').name).toBe('review');
+  expect(resolveInlineAgent({ prompt, name: 'custom' }, 'review').name).toBe('custom');
+});
+
+for (const mode of ['append', 'replace', 'replace-all'] as const) {
+  test(`inline ${mode} matches Markdown prompt composition and policy`, () => {
+    const prompt = 'Review.\n<pi-subagents-runtime-tools />\n';
+    const inline = resolveInlineAgent({
+      prompt,
+      name: 'review',
+      description: 'Review PRs',
+      systemPromptMode: mode,
+      models: ['provider/*'],
+      tools: ['read', 'grep'],
+      skills: ['tdd'],
+      allowedAgents: ['scout'],
+      maxDepth: 0,
+      debug: true,
+      thinkingLevels: ['high', 'low'],
+    });
+    const preset = parseAgentProfile(
+      markdown(
+        `name: review\ndescription: Review PRs\nsystemPrompt: ${mode}\nmodels: provider/*\ntools: read, grep\nskills: tdd\nallowedAgents: scout\nmaxDepth: 0\ndebug: true\nthinkingLevels: high, low`,
+        prompt,
+      ),
+      '',
+    );
+    expect(inline).toEqual({ ...preset, source: 'inline' });
+    const actual = promptOptions();
+    const expected = promptOptions();
+    applyAgentProfile(inline, actual);
+    applyAgentProfile(preset, expected);
+    expect(actual).toEqual(expected);
+  });
+}
+
+test('invalid inline fields fail closed before launch', () => {
+  for (const fields of [
+    { prompt: '  ' },
+    { name: '' },
+    { systemPromptMode: 'prepend' },
+    { source: 'project' },
+    { maxDepht: 0 },
+    { maxDepth: -1 },
+    { maxDepth: '1' },
+    { debug: 'false' },
+    { tools: ['read', '+write'] },
+    { tools: ['read,write'] },
+    { models: 'any' },
+    { skills: [''] },
+    { thinking: 'high', thinkingLevels: ['low'] },
+    { allowedAgents: [null] },
+  ]) {
+    expect(() =>
+      resolveInlineAgent({ prompt: 'Review', ...fields } as InlineAgentProfile),
+    ).toThrow();
+  }
+});
 
 function skill(name: string): Skill {
   return {

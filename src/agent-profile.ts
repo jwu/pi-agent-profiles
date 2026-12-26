@@ -18,7 +18,7 @@ const fieldNames = [
   'debug',
 ];
 
-export type AgentSource = 'global' | 'project' | 'path';
+export type AgentSource = 'global' | 'project' | 'path' | 'inline';
 export type ThinkingLevel = (typeof thinkingLevels)[number];
 export type SystemPromptMode = (typeof promptModes)[number];
 
@@ -125,6 +125,20 @@ export function parseAgentProfile(
     );
   }
 
+  return resolveFields(
+    fields,
+    normalized.slice(match[0].length).replace(/^\n+/, ''),
+    source,
+    filePath,
+  );
+}
+
+function resolveFields(
+  fields: Map<string, string>,
+  prompt: string,
+  source: AgentSource,
+  filePath: string,
+): AgentProfile {
   if (fields.has('model'))
     throw new Error('The `model` field is no longer supported. Please use `models` instead.');
   // A misspelled field would otherwise be ignored, which silently lifts a limit such as maxDepth.
@@ -174,10 +188,81 @@ export function parseAgentProfile(
     maxDepth,
     debug: debug === 'true',
     systemPromptMode,
-    prompt: normalized.slice(match[0].length).replace(/^\n+/, ''),
+    prompt,
     source,
     filePath,
   };
+}
+
+export type InlineAgentProfile = Pick<AgentProfile, 'prompt'> &
+  Partial<Omit<AgentProfile, 'prompt' | 'source' | 'filePath'>>;
+
+const nonBlank = { type: 'string', pattern: '\\S' };
+const nameList = {
+  type: 'array',
+  items: { type: 'string', pattern: '^[^,\\r\\n\\u0000]+$' },
+};
+const thinkingSchema = { type: 'string', enum: [...thinkingLevels] };
+
+/** Shared by the isolated and Herdr launchers. Keep the prompt separate from frontmatter. */
+export const inlineAgentSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['prompt'],
+  properties: {
+    prompt: { ...nonBlank, description: 'Role instructions for this child.' },
+    systemPromptMode: {
+      type: 'string',
+      enum: [...promptModes],
+      description:
+        'append (default), replace the base prompt, or replace-all to also omit project context.',
+    },
+    name: nonBlank,
+    description: { type: 'string' },
+    models: nameList,
+    tools: nameList,
+    skills: nameList,
+    thinking: thinkingSchema,
+    thinkingLevels: { type: 'array', items: thinkingSchema },
+    allowedAgents: nameList,
+    maxDepth: { type: 'integer', minimum: 0 },
+    debug: { type: 'boolean' },
+  } satisfies Record<keyof InlineAgentProfile, object>,
+};
+
+export function resolveInlineAgent(
+  input: InlineAgentProfile,
+  fallbackName = 'inline',
+): AgentProfile {
+  if (!input || typeof input.prompt !== 'string' || !input.prompt.trim()) {
+    throw new Error('Inline agent requires a non-empty prompt');
+  }
+  const fields = new Map<string, string>([['name', fallbackName]]);
+  for (const [key, value] of Object.entries(input)) {
+    if (key === 'prompt') continue;
+    const { properties } = inlineAgentSchema;
+    if (!Object.hasOwn(properties, key)) throw new Error(`unknown field: ${key}`);
+    if (value === undefined) continue;
+    const { type } = properties[key as keyof InlineAgentProfile];
+    if (type === 'array') {
+      if (
+        !Array.isArray(value) ||
+        value.some((item) => typeof item !== 'string' || !item.trim() || /[,\r\n\0]/.test(item))
+      ) {
+        throw new Error(`invalid ${key}: expected a list of non-empty names`);
+      }
+      fields.set(key, value.join(','));
+    } else {
+      if (type === 'integer' ? !Number.isSafeInteger(value) : typeof value !== type) {
+        throw new Error(`invalid ${key}: expected ${type}`);
+      }
+      const scalar = String(value).trim();
+      if (key !== 'description' && (!scalar || /[\r\n\0]/.test(scalar)))
+        throw new Error(`invalid ${key}`);
+      fields.set(key === 'systemPromptMode' ? 'systemPrompt' : key, scalar);
+    }
+  }
+  return resolveFields(fields, input.prompt, 'inline', '');
 }
 
 export function wildcardMatcher(pattern: string): RegExp {

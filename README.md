@@ -99,6 +99,22 @@ The limit passes down the chain, and a descendant can tighten it but not widen i
 
 All modes apply the profile's `skills` selection. In replacement modes, put `<pi-subagents-runtime-tools />` in the body to place the tool list and guidelines at that point. By default, they follow the body. In `append` mode, the marker is removed.
 
+## Inline profiles
+
+Both child launchers can accept an object in place of a preset name. `inlineAgentSchema` describes the object for tool registration. `resolveInlineAgent(input, fallbackName)` validates it and returns an `AgentProfile` with `source` set to `inline` and an empty `filePath`. It never loads a preset by name.
+
+```ts
+const reviewer = resolveInlineAgent({
+  prompt: 'Review the diff and report findings with file and line numbers.',
+  systemPromptMode: 'replace',
+  tools: ['read', 'grep', 'find'],
+  thinking: 'high',
+  maxDepth: 0,
+});
+```
+
+Only `prompt` is required. The resolver preserves its text verbatim. Use `systemPromptMode` for the Markdown `systemPrompt` field and arrays for lists. The same defaults and selection rules apply, including the default `append` mode. Empty lists have the same effect as omitted lists. Use `maxDepth: 0` to disable delegation. The fallback name defaults to `inline`. Launchers must reject inline objects when the parent may delegate only to named presets.
+
 ## Extension integration
 
 ```ts
